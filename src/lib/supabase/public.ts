@@ -18,7 +18,7 @@ export function createPublicClient() {
     {
       auth: { persistSession: false, autoRefreshToken: false },
       global: {
-        fetch: (input, init) => fetch(input, { ...init, next: { revalidate: REVALIDATE_SECONDS } })
+        fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(15_000), next: { revalidate: REVALIDATE_SECONDS } })
       }
     }
   );

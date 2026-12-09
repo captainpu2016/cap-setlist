@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { isAdmission, isShowCategory, type ShowCategory } from '@/lib/show-category';
 import { slugify, taipeiInputToIso } from '@/lib/format';
+import { optionalSiteImageUrl, optionalText, requireIsoDate, requireSlug, requireUuid, requiredText } from '@/lib/validate';
 
 async function requireSession() {
   const supabase = createClient();
@@ -18,13 +19,12 @@ async function requireSession() {
 export async function createShow(formData: FormData) {
   const supabase = await requireSession();
 
-  const title = (formData.get('title') as string)?.trim();
-  const showDate = formData.get('show_date') as string;
-  const venueId = (formData.get('venue_id') as string)?.trim() || null;
-  let slug = (formData.get('slug') as string)?.trim();
-
-  if (!title || !showDate) throw new Error('場次名稱與日期為必填');
-  if (!slug) slug = slugify(title);
+  const title = requiredText(formData.get('title'), '場次名稱', 200);
+  const showDate = requireIsoDate(formData.get('show_date'), '演出日期');
+  const venueIdRaw = optionalText(formData.get('venue_id'), '場地', 64);
+  const venueId = venueIdRaw ? requireUuid(venueIdRaw, '場地') : null;
+  const slugRaw = optionalText(formData.get('slug'), 'slug', 80);
+  const slug = requireSlug(slugRaw ?? slugify(title));
 
   let venueText: string | null = null;
   if (venueId) {
@@ -47,17 +47,18 @@ export async function createShow(formData: FormData) {
 export async function updateShowInfo(formData: FormData) {
   const supabase = await requireSession();
 
-  const id = formData.get('id') as string;
-  const title = (formData.get('title') as string)?.trim();
-  const showDate = formData.get('show_date') as string;
-  const venueId = (formData.get('venue_id') as string)?.trim() || null;
-  const slug = (formData.get('slug') as string)?.trim();
-  const status = formData.get('status') as 'draft' | 'published';
-  const coverImageUrl = (formData.get('cover_image_url') as string)?.trim() || null;
+  const id = requireUuid(formData.get('id'), '場次 ID');
+  const title = requiredText(formData.get('title'), '場次名稱', 200);
+  const showDate = requireIsoDate(formData.get('show_date'), '演出日期');
+  const venueIdRaw = optionalText(formData.get('venue_id'), '場地', 64);
+  const venueId = venueIdRaw ? requireUuid(venueIdRaw, '場地') : null;
+  const slug = requireSlug(formData.get('slug'));
+  const statusRaw = formData.get('status');
+  if (statusRaw !== 'draft' && statusRaw !== 'published') throw new Error('上架狀態不正確');
+  const status: 'draft' | 'published' = statusRaw;
+  const coverImageUrl = optionalSiteImageUrl(formData.get('cover_image_url'), '封面圖片');
   const setlistRevealRaw = (formData.get('setlist_reveal_at') as string)?.trim();
   const setlistRevealAt = setlistRevealRaw ? taipeiInputToIso(setlistRevealRaw) : null;
-
-  if (!title || !showDate || !slug) throw new Error('場次名稱、日期、slug 為必填');
 
   let venueText: string | null = null;
   if (venueId) {
@@ -86,7 +87,7 @@ export async function updateShowInfo(formData: FormData) {
     classify.category = raw && isShowCategory(raw) ? raw : null;
   }
   if (formData.has('series')) {
-    classify.series = (formData.get('series') as string)?.trim() || null;
+    classify.series = optionalText(formData.get('series'), '系列名稱', 100);
   }
 
   if (formData.has('admission')) {
@@ -124,12 +125,13 @@ export async function updateShowInfo(formData: FormData) {
 /** 場次列表上直接改分類與系列：只動這兩個欄位，不影響其他資料 */
 export async function updateShowClassification(id: string, category: string, series: string, admission?: string) {
   const supabase = await requireSession();
+  requireUuid(id, '場次 ID');
   if (category && !isShowCategory(category)) throw new Error('演出分類不正確');
   const { data, error } = await supabase
     .from('shows')
     .update({
       category: category ? (category as ShowCategory) : null,
-      series: series.trim() || null,
+      series: optionalText(series, '系列名稱', 100),
       ...(admission !== undefined ? { admission: isAdmission(admission) ? admission : null } : {})
     })
     .eq('id', id)
@@ -145,7 +147,7 @@ export async function updateShowClassification(id: string, category: string, ser
 
 export async function deleteShow(formData: FormData) {
   const supabase = await requireSession();
-  const id = formData.get('id') as string;
+  const id = requireUuid(formData.get('id'), '場次 ID');
   const { error } = await supabase.from('shows').delete().eq('id', id);
   if (error) throw new Error(error.message);
   revalidatePath('/admin/shows');
@@ -159,8 +161,9 @@ export async function deleteShow(formData: FormData) {
 export async function addSetlistItem(formData: FormData) {
   const supabase = await requireSession();
 
-  const showId = formData.get('show_id') as string;
-  const songId = formData.get('song_id') as string | null;
+  const showId = requireUuid(formData.get('show_id'), '場次 ID');
+  const songIdRaw = formData.get('song_id') as string | null;
+  const songId = songIdRaw ? requireUuid(songIdRaw, '歌曲 ID') : null;
   const isPlaceholder = formData.get('is_placeholder') === '1';
 
   const { data: existing } = await supabase
@@ -185,8 +188,8 @@ export async function addSetlistItem(formData: FormData) {
 
 export async function removeSetlistItem(formData: FormData) {
   const supabase = await requireSession();
-  const id = formData.get('id') as string;
-  const showId = formData.get('show_id') as string;
+  const id = requireUuid(formData.get('id'), '歌單項目 ID');
+  const showId = requireUuid(formData.get('show_id'), '場次 ID');
 
   const { error } = await supabase.from('setlist_items').delete().eq('id', id);
   if (error) throw new Error(error.message);
@@ -195,9 +198,9 @@ export async function removeSetlistItem(formData: FormData) {
 
 export async function updateSetlistItemNotes(formData: FormData) {
   const supabase = await requireSession();
-  const id = formData.get('id') as string;
-  const showId = formData.get('show_id') as string;
-  const notes = (formData.get('notes') as string)?.trim() || null;
+  const id = requireUuid(formData.get('id'), '歌單項目 ID');
+  const showId = requireUuid(formData.get('show_id'), '場次 ID');
+  const notes = optionalText(formData.get('notes'), '備註', 500);
 
   const { error } = await supabase.from('setlist_items').update({ notes }).eq('id', id);
   if (error) throw new Error(error.message);
@@ -208,12 +211,16 @@ export async function updateSetlistItemNotes(formData: FormData) {
 export async function reorderSetlistItems(showId: string, orderedIds: string[]) {
   'use server';
   const supabase = await requireSession();
+  requireUuid(showId, '場次 ID');
+  if (!Array.isArray(orderedIds) || orderedIds.length > 300) throw new Error('排序資料不正確');
+  orderedIds.forEach((id) => requireUuid(id, '歌單項目 ID'));
 
-  await Promise.all(
-    orderedIds.map((id, index) =>
-      supabase.from('setlist_items').update({ position: index }).eq('id', id)
-    )
+  // 只改這一場自己的項目（.eq('show_id')），並且檢查每一筆的結果，任何一筆失敗都要讓管理者知道
+  const results = await Promise.all(
+    orderedIds.map((id, index) => supabase.from('setlist_items').update({ position: index }).eq('id', id).eq('show_id', showId))
   );
+  const failed = results.find((r) => r.error);
+  if (failed?.error) throw new Error(`儲存排序失敗：${failed.error.message}（請重新整理後再試一次）`);
 
   revalidatePath(`/admin/shows/${showId}/setlist`);
 }
@@ -295,10 +302,17 @@ function refreshPublicPages(showId: string, slug: string | null) {
  */
 export async function importSetlist(showId: string, rows: ImportRow[], mode: 'append' | 'replace') {
   const supabase = await requireSession();
-  if (rows.length === 0) throw new Error('沒有可匯入的歌曲');
+  requireUuid(showId, '場次 ID');
+  if (mode !== 'append' && mode !== 'replace') throw new Error('匯入方式不正確');
+  if (!Array.isArray(rows) || rows.length === 0) throw new Error('沒有可匯入的歌曲');
+  if (rows.length > 80) throw new Error('一次最多匯入 80 首');
+  for (const r of rows) {
+    requiredText(r.title, '歌名', 200);
+    if (r.songId != null) requireUuid(r.songId, '歌曲 ID');
+  }
 
   // 先建立缺少的歌曲（同一個歌名只建一次）
-  const missing = Array.from(new Set(rows.filter((r) => !r.placeholder && !r.songId).map((r) => r.title)));
+  const missing = Array.from(new Set(rows.filter((r) => !r.placeholder && !r.songId).map((r) => r.title.trim())));
   const created = new Map<string, string>();
   if (missing.length > 0) {
     const { data, error } = await supabase
@@ -310,37 +324,61 @@ export async function importSetlist(showId: string, rows: ImportRow[], mode: 'ap
     for (const s of data ?? []) created.set(s.title, s.id);
   }
 
-  let start = 0;
-  if (mode === 'replace') {
-    const { error } = await supabase.from('setlist_items').delete().eq('show_id', showId);
-    if (error) throw new Error(error.message);
-  } else {
-    const { data: last } = await supabase
-      .from('setlist_items')
-      .select('position')
-      .eq('show_id', showId)
-      .order('position', { ascending: false })
-      .limit(1);
-    start = (last?.[0]?.position ?? -1) + 1;
-  }
-
-  const { error } = await supabase.from('setlist_items').insert(
-    rows.map((r, i) => ({
-      show_id: showId,
-      song_id: r.placeholder ? null : r.songId ?? created.get(r.title) ?? null,
-      is_placeholder: r.placeholder,
-      position: start + i
-    }))
+  await writeSetlist(
+    supabase,
+    showId,
+    rows.map((r) => ({
+      song_id: r.placeholder ? null : r.songId ?? created.get(r.title.trim()) ?? null,
+      notes: null,
+      is_placeholder: r.placeholder
+    })),
+    mode
   );
-  if (error) throw new Error(error.message);
 
   refreshPublicPages(showId, await showSlug(supabase, showId));
   return { imported: rows.length, createdSongs: created.size };
 }
 
+type NewItem = { song_id: string | null; notes: string | null; is_placeholder: boolean };
+
+/**
+ * 把一批歌單項目寫進某一場。
+ * replace 模式的順序是「先寫入新的、成功之後才刪舊的」：寫入失敗時，原本的歌單完好無缺，
+ * 不會像「先刪再寫」那樣在中途失敗時整份歌單消失。寫完再把順序重新編成 0、1、2…。
+ */
+async function writeSetlist(supabase: Awaited<ReturnType<typeof requireSession>>, showId: string, items: NewItem[], mode: 'append' | 'replace') {
+  const { data: existing, error: existingError } = await supabase
+    .from('setlist_items')
+    .select('id, position')
+    .eq('show_id', showId)
+    .order('position', { ascending: true })
+    .returns<{ id: string; position: number }[]>();
+  if (existingError) throw new Error(existingError.message);
+  const old = existing ?? [];
+  const start = old.length ? Math.max(...old.map((o) => o.position)) + 1 : 0;
+
+  const { data: inserted, error } = await supabase
+    .from('setlist_items')
+    .insert(items.map((it, i) => ({ show_id: showId, ...it, position: start + i })))
+    .select('id, position')
+    .returns<{ id: string; position: number }[]>();
+  if (error) throw new Error(error.message);
+
+  if (mode === 'replace' && old.length > 0) {
+    const { error: delError } = await supabase.from('setlist_items').delete().in('id', old.map((o) => o.id));
+    if (delError) throw new Error(`新的歌單已寫入，但刪除舊歌單失敗：${delError.message}（請重新整理，手動刪除舊的項目）`);
+    // 舊的刪掉後，新項目的順序從 0 開始重新編號（失敗也沒關係，順序本身仍然正確）
+    const ordered = [...(inserted ?? [])].sort((a, b) => a.position - b.position);
+    await Promise.all(ordered.map((it, i) => (it.position === i ? null : supabase.from('setlist_items').update({ position: i }).eq('id', it.id))));
+  }
+}
+
 /** 把另一場的歌單複製過來（常用於同一個巡迴的連續場次） */
 export async function copySetlist(showId: string, sourceShowId: string, mode: 'append' | 'replace') {
   const supabase = await requireSession();
+  requireUuid(showId, '場次 ID');
+  requireUuid(sourceShowId, '來源場次 ID');
+  if (mode !== 'append' && mode !== 'replace') throw new Error('複製方式不正確');
   if (showId === sourceShowId) throw new Error('不能複製自己的歌單');
 
   const { data: source, error: srcError } = await supabase
@@ -352,30 +390,12 @@ export async function copySetlist(showId: string, sourceShowId: string, mode: 'a
   if (srcError) throw new Error(srcError.message);
   if (!source || source.length === 0) throw new Error('來源場次沒有歌單可以複製');
 
-  let start = 0;
-  if (mode === 'replace') {
-    const { error } = await supabase.from('setlist_items').delete().eq('show_id', showId);
-    if (error) throw new Error(error.message);
-  } else {
-    const { data: last } = await supabase
-      .from('setlist_items')
-      .select('position')
-      .eq('show_id', showId)
-      .order('position', { ascending: false })
-      .limit(1);
-    start = (last?.[0]?.position ?? -1) + 1;
-  }
-
-  const { error } = await supabase.from('setlist_items').insert(
-    source.map((s, i) => ({
-      show_id: showId,
-      song_id: s.song_id,
-      notes: s.notes,
-      is_placeholder: s.is_placeholder,
-      position: start + i
-    }))
+  await writeSetlist(
+    supabase,
+    showId,
+    source.map((s) => ({ song_id: s.song_id, notes: s.notes, is_placeholder: s.is_placeholder })),
+    mode
   );
-  if (error) throw new Error(error.message);
 
   refreshPublicPages(showId, await showSlug(supabase, showId));
   return { copied: source.length };

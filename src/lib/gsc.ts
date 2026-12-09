@@ -1,4 +1,5 @@
 import { getAccessToken, loadServiceAccount } from '@/lib/google-auth';
+import { fetchWithTimeout } from '@/lib/fetch-timeout';
 
 /**
  * Google Search Console API（只在伺服器端使用）。和 GA4 共用同一個 service account，
@@ -42,7 +43,7 @@ async function failure(res: Response): Promise<Error> {
 
 /** 這個 service account 在 Search Console 看得到哪些網站資源（設定診斷用） */
 export async function listGscSites(): Promise<{ siteUrl: string; permissionLevel: string }[]> {
-  const res = await fetch(`${API}/sites`, { headers: await authHeader(), cache: 'no-store' });
+  const res = await fetchWithTimeout(`${API}/sites`, { headers: await authHeader(), cache: 'no-store' });
   if (!res.ok) throw await failure(res);
   const json = (await res.json()) as { siteEntry?: { siteUrl: string; permissionLevel: string }[] };
   return json.siteEntry ?? [];
@@ -63,7 +64,7 @@ interface QueryOptions {
 export async function querySearchAnalytics(opts: QueryOptions): Promise<GscRow[]> {
   const site = opts.siteUrl ?? process.env.GSC_SITE_URL;
   if (!site) throw new Error('尚未設定 GSC_SITE_URL');
-  const res = await fetch(`${API}/sites/${encodeURIComponent(site)}/searchAnalytics/query`, {
+  const res = await fetchWithTimeout(`${API}/sites/${encodeURIComponent(site)}/searchAnalytics/query`, {
     method: 'POST',
     headers: { ...(await authHeader()), 'Content-Type': 'application/json' },
     body: JSON.stringify({

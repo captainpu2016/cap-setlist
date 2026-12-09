@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og';
+import { fetchWithTimeout } from '@/lib/fetch-timeout';
 import qrcode from 'qrcode-generator';
 import { createPublicClient } from '@/lib/supabase/public';
 import { formatShowDate } from '@/lib/format';
@@ -39,13 +40,13 @@ async function loadFont(text: string, weight: number): Promise<ArrayBuffer | nul
   if (cached) return cached;
   try {
     const css = await (
-      await fetch(`https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@${weight}&text=${encodeURIComponent(text)}`, {
+      await fetchWithTimeout(`https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@${weight}&text=${encodeURIComponent(text)}`, {
         next: { revalidate: 86400 }
       })
     ).text();
     const match = css.match(/src:\s*url\(([^)]+)\)/);
     if (!match) return null;
-    const res = await fetch(match[1], { next: { revalidate: 86400 } });
+    const res = await fetchWithTimeout(match[1], { next: { revalidate: 86400 } });
     if (!res.ok) return null;
     const data = await res.arrayBuffer();
     fontCache.set(key, data);

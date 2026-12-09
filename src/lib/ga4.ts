@@ -1,4 +1,5 @@
 import { getAccessToken, loadServiceAccount } from '@/lib/google-auth';
+import { fetchWithTimeout } from '@/lib/fetch-timeout';
 
 /**
  * GA4 Data API（只在伺服器端使用）。授權方式見 lib/google-auth.ts，再呼叫 REST 的 runReport。
@@ -51,7 +52,7 @@ export async function runReport(opts: ReportOptions): Promise<ReportRow[]> {
   }
   if (opts.dimensionFilter) body.dimensionFilter = opts.dimensionFilter;
 
-  const res = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`, {
+  const res = await fetchWithTimeout(`https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

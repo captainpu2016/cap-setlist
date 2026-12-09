@@ -53,24 +53,25 @@ import { isCoverSong } from '@/lib/song-title';
  */
 export const getArchive = cache(async () => {
   const supabase = createPublicClient();
-  const { data } = await supabase
-    .from('shows')
-    .select(
-      'id, slug, title, show_date, venue, cover_image_url, setlist_reveal_at, updated_at, setlist_items(position, is_placeholder, song:songs(id, title, duration_seconds, album:albums(is_cover)))'
-    )
-    .eq('status', 'published')
-    .order('show_date', { ascending: false })
-    .returns<Row[]>();
-
-  // 分類與系列用獨立查詢：欄位還不存在時這個查詢會失敗，忽略即可，不能拖垮整份公開資料
-  const metaRes = await supabase
-    .from('shows')
-    .select('id, category, series')
-    .eq('status', 'published')
-    .returns<{ id: string; category: ShowCategory | null; series: string | null }[]>();
+  // 三個查詢互不相依，同時送出（原本是一個等一個，資料庫在海外時會累加延遲）。
+  // 分類與系列、入場方式用獨立查詢：欄位還不存在時那個查詢會失敗，忽略即可，不能拖垮整份公開資料
+  const [{ data }, metaRes, admRes] = await Promise.all([
+    supabase
+      .from('shows')
+      .select(
+        'id, slug, title, show_date, venue, cover_image_url, setlist_reveal_at, updated_at, setlist_items(position, is_placeholder, song:songs(id, title, duration_seconds, album:albums(is_cover)))'
+      )
+      .eq('status', 'published')
+      .order('show_date', { ascending: false })
+      .returns<Row[]>(),
+    supabase
+      .from('shows')
+      .select('id, category, series')
+      .eq('status', 'published')
+      .returns<{ id: string; category: ShowCategory | null; series: string | null }[]>(),
+    supabase.from('shows').select('id, admission').eq('status', 'published').returns<{ id: string; admission: 'paid' | 'free' | 'private' | null }[]>()
+  ]);
   const meta = new Map((metaRes.error ? [] : (metaRes.data ?? [])).map((m) => [m.id, m]));
-  // 入場方式是更晚加的欄位（0007），獨立查詢，失敗就當作都沒填
-  const admRes = await supabase.from('shows').select('id, admission').eq('status', 'published').returns<{ id: string; admission: 'paid' | 'free' | 'private' | null }[]>();
   const admission = new Map((admRes.error ? [] : (admRes.data ?? [])).map((m) => [m.id, m.admission]));
 
   const now = new Date();
@@ -104,10 +105,13 @@ export const getArchive = cache(async () => {
   });
 
   const songMap = new Map<string, ArchiveSong>();
+  const seen = new Set<string>(); // 「歌曲 + 場次」是否已經記過（同一首歌在同一場出現兩次只算一次），Set 查詢是 O(1)
   for (const show of shows) {
     for (const s of show.songs) {
       const entry = songMap.get(s.id) ?? { id: s.id, title: s.title, isCover: s.isCover, shows: [] };
-      if (!entry.shows.some((x) => x.slug === show.slug)) {
+      const key = `${s.id}|${show.slug}`;
+      if (!seen.has(key)) {
+        seen.add(key);
         entry.shows.push({ slug: show.slug, title: show.title, date: show.date, venue: show.venue });
       }
       songMap.set(s.id, entry);

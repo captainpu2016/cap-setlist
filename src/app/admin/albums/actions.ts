@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { optionalIsoDate, requireUuid, requiredText } from '@/lib/validate';
 
 async function requireSession() {
   const supabase = createClient();
@@ -17,15 +18,14 @@ export async function upsertAlbum(formData: FormData) {
   const supabase = await requireSession();
 
   const id = formData.get('id') as string;
-  const title = (formData.get('title') as string)?.trim();
-  const releaseDate = (formData.get('release_date') as string)?.trim() || null;
+  const title = requiredText(formData.get('title'), '專輯名稱', 200);
+  const releaseDate = optionalIsoDate(formData.get('release_date'), '發行日');
   const isCover = formData.get('is_cover') === '1';
-
-  if (!title) throw new Error('專輯名稱為必填');
 
   const payload = { title, release_date: releaseDate, is_cover: isCover };
 
   if (id && id !== 'new') {
+    requireUuid(id, '專輯 ID');
     const { error } = await supabase.from('albums').update(payload).eq('id', id);
     if (error) throw new Error(error.message);
   } else {

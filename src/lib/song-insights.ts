@@ -124,13 +124,14 @@ export function getSongProfile(shows: ArchiveShow[], songId: string): SongProfil
   const lastShow = chrono[lastIdx];
   const avg = placementSum / plays;
 
+  const playedSlugs = new Set(appearances.map((a) => a.slug)); // 先做成 Set，迴圈裡就不用每場都掃一遍整個陣列
   const years = new Map<string, { plays: number; shows: number }>();
   chrono.forEach((show, idx) => {
     if (idx < firstIdx) return;
     const y = show.date.slice(0, 4);
     const e = years.get(y) ?? { plays: 0, shows: 0 };
     e.shows += 1;
-    if (appearances.some((a) => a.slug === show.slug)) e.plays += 1;
+    if (playedSlugs.has(show.slug)) e.plays += 1;
     years.set(y, e);
   });
 

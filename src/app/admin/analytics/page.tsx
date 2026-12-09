@@ -288,17 +288,27 @@ export default async function AdminAnalyticsPage({ searchParams }: { searchParam
     .sort((a, b) => b[1] - a[1])
     .slice(0, 10);
 
+  // 熱門場次的「我有參與」與留言數：用 2 個查詢一次撈回，在記憶體裡依場次分組
+  // （原本是每場各查 2 次，10 場就是 20 次查詢）。每頁 1000 筆是 Supabase 的上限，所以分頁撈到沒有為止
   const admin = createAdminClient();
-  const showStats = await Promise.all(
-    topShows.map(async ([slug, views]) => {
-      const show = showBySlug.get(slug)!;
-      const [att, com] = await Promise.all([
-        admin.from('show_attendances').select('*', { count: 'exact', head: true }).eq('show_id', show.id),
-        admin.from('show_comments').select('*', { count: 'exact', head: true }).eq('show_id', show.id).eq('status', 'visible')
-      ]);
-      return { slug, show, views, tickets: ticketBySlug.get(slug) ?? 0, attendances: att.count ?? 0, comments: com.count ?? 0 };
-    })
-  );
+  const topIds = topShows.map(([slug]) => showBySlug.get(slug)!.id);
+  const countByShow = async (table: 'show_attendances' | 'show_comments'): Promise<Map<string, number>> => {
+    const counts = new Map<string, number>();
+    if (topIds.length === 0) return counts;
+    for (let from = 0; from < 20_000; from += 1000) {
+      let q = admin.from(table).select('show_id').in('show_id', topIds).order('id').range(from, from + 999);
+      if (table === 'show_comments') q = q.eq('status', 'visible');
+      const { data } = await q.returns<{ show_id: string }[]>();
+      for (const r of data ?? []) counts.set(r.show_id, (counts.get(r.show_id) ?? 0) + 1);
+      if ((data?.length ?? 0) < 1000) break;
+    }
+    return counts;
+  };
+  const [attendanceCounts, commentCounts] = await Promise.all([countByShow('show_attendances'), countByShow('show_comments')]);
+  const showStats = topShows.map(([slug, views]) => {
+    const show = showBySlug.get(slug)!;
+    return { slug, show, views, tickets: ticketBySlug.get(slug) ?? 0, attendances: attendanceCounts.get(show.id) ?? 0, comments: commentCounts.get(show.id) ?? 0 };
+  });
 
   // 流量來源：歸類後加總
   const groups = new Map<string, number>();

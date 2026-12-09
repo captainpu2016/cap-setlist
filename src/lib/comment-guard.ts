@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const hits = new Map<string, number[]>();
+let lastPrune = 0;
 
 /** 同一個伺服器實例內的簡易速率限制（依 key）；跨實例的限制靠資料庫查詢 */
 export function rateLimited(key: string, max: number, windowMs: number): boolean {
@@ -15,7 +16,9 @@ export function rateLimited(key: string, max: number, windowMs: number): boolean
   }
   recent.push(now);
   hits.set(key, recent);
-  if (hits.size > 5000) {
+  // 紀錄太多時順手清掉過期的；最多每 30 秒掃一次，避免被大量灌請求時每個請求都掃整張表（O(n²)）
+  if (hits.size > 5000 && now - lastPrune > 30_000) {
+    lastPrune = now;
     for (const [k, v] of hits) if (v.every((t) => now - t >= windowMs)) hits.delete(k);
   }
   return false;

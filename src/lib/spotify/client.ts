@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin';
+import { fetchWithTimeout } from '@/lib/fetch-timeout';
 
 const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const SPOTIFY_API_BASE = 'https://api.spotify.com/v1';
@@ -24,7 +25,7 @@ export async function getSpotifyAccessToken(): Promise<string> {
     `${process.env.SPOTIFY_CLIENT_ID}:${process.env.SPOTIFY_CLIENT_SECRET}`
   ).toString('base64');
 
-  const res = await fetch(SPOTIFY_TOKEN_URL, {
+  const res = await fetchWithTimeout(SPOTIFY_TOKEN_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -47,7 +48,7 @@ export async function getSpotifyAccessToken(): Promise<string> {
 }
 
 export async function getSpotifyUserId(accessToken: string): Promise<string> {
-  const res = await fetch(`${SPOTIFY_API_BASE}/me`, {
+  const res = await fetchWithTimeout(`${SPOTIFY_API_BASE}/me`, {
     headers: { Authorization: `Bearer ${accessToken}` }
   });
   if (!res.ok) {
@@ -65,7 +66,7 @@ export async function createSpotifyPlaylist(
   name: string,
   description: string
 ): Promise<{ id: string; url: string }> {
-  const res = await fetch(`${SPOTIFY_API_BASE}/users/${userId}/playlists`, {
+  const res = await fetchWithTimeout(`${SPOTIFY_API_BASE}/users/${userId}/playlists`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -89,7 +90,7 @@ export async function addTracksToPlaylist(
 ): Promise<void> {
   if (trackIds.length === 0) return;
   const uris = trackIds.map((id) => `spotify:track:${id}`);
-  const res = await fetch(`${SPOTIFY_API_BASE}/playlists/${playlistId}/tracks`, {
+  const res = await fetchWithTimeout(`${SPOTIFY_API_BASE}/playlists/${playlistId}/tracks`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,

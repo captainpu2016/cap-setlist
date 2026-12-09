@@ -3,6 +3,7 @@
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { safeAdminRedirect } from '@/lib/validate';
 
 export default function AdminLoginPage() {
   return (
@@ -34,7 +35,7 @@ function LoginForm() {
       return;
     }
 
-    router.replace(searchParams.get('redirectedFrom') || '/admin');
+    router.replace(safeAdminRedirect(searchParams.get('redirectedFrom')));
     router.refresh();
   }
 

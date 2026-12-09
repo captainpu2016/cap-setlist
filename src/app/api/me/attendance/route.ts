@@ -1,9 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const hits = new Map<string, number[]>();
+import { UUID, clientIp, rateLimited } from '@/lib/comment-guard';
 
 /**
  * POST /api/me/attendance  body: { deviceId }
@@ -11,12 +8,7 @@ const hits = new Map<string, number[]>();
  * 而且代碼是隨機 UUID、只存在使用者自己的瀏覽器裡。
  */
 export async function POST(request: Request) {
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-  const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < 60_000);
-  if (recent.length >= 30) return NextResponse.json({ error: '操作太頻繁，請稍後再試。' }, { status: 429 });
-  recent.push(now);
-  hits.set(ip, recent);
+  if (rateLimited(`attendance:${clientIp(request)}`, 30, 60_000)) return NextResponse.json({ error: '操作太頻繁，請稍後再試。' }, { status: 429 });
 
   let deviceId = '';
   try {

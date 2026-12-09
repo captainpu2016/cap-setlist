@@ -1,41 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { todayTaipei } from '@/lib/format';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** 同一個伺服器實例內的簡易速率限制（依 IP）；跨實例的總量限制靠下面的資料庫查詢 */
-const hits = new Map<string, number[]>();
-function rateLimited(key: string, max: number, windowMs: number): boolean {
-  const now = Date.now();
-  const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
-  if (recent.length >= max) {
-    hits.set(key, recent);
-    return true;
-  }
-  recent.push(now);
-  hits.set(key, recent);
-  // 順手清掉太久沒用的紀錄，避免 Map 無限成長
-  if (hits.size > 5000) {
-    for (const [k, v] of hits) if (v.every((t) => now - t >= windowMs)) hits.delete(k);
-  }
-  return false;
-}
-
-function clientIp(request: Request): string {
-  return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || 'unknown';
-}
-
-/** 只接受來自本站頁面的請求，擋掉別的網站或腳本直接打 API */
-function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get('origin');
-  if (!origin) return true; // 部分瀏覽器同源請求不帶 Origin
-  try {
-    return new URL(origin).host === new URL(request.url).host;
-  } catch {
-    return false;
-  }
-}
+import { UUID, clientIp, rateLimited, sameOrigin } from '@/lib/comment-guard';
 
 async function readDeviceId(request: Request): Promise<string | null> {
   try {

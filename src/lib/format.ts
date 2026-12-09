@@ -1,6 +1,7 @@
 /** 秒數轉 mm:ss，null 時回傳 undefined 讓呼叫端決定要不要顯示 */
 export function formatDuration(seconds: number | null | undefined): string | undefined {
-  if (seconds == null || Number.isNaN(seconds)) return undefined;
+  // 空值、NaN、無限大、負數都當作「沒有時長」，不要顯示成「-1:-5」這種怪字
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return undefined;
   const m = Math.floor(seconds / 60);
   const s = Math.round(seconds % 60);
   return `${m}:${s.toString().padStart(2, '0')}`;
@@ -8,7 +9,7 @@ export function formatDuration(seconds: number | null | undefined): string | und
 
 /** 整份歌單總長度（秒），忽略沒有時長資料的曲目 */
 export function sumDuration(seconds: (number | null)[]): number {
-  return seconds.reduce((total: number, s) => total + (s ?? 0), 0);
+  return seconds.reduce((total: number, s) => total + (typeof s === 'number' && Number.isFinite(s) && s > 0 ? s : 0), 0);
 }
 
 export function formatShowDate(dateStr: string): string {

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
+import { optionalSiteImageUrl, optionalText } from '@/lib/validate';
 
 async function requireSession() {
   const supabase = createClient();
@@ -15,10 +16,10 @@ async function requireSession() {
 export async function updateSiteContent(formData: FormData) {
   const supabase = await requireSession();
 
-  const eyebrow = (formData.get('eyebrow') as string)?.trim();
-  const tagline = (formData.get('tagline') as string)?.trim();
-  const bgImageUrl = (formData.get('bg_image_url') as string)?.trim();
-  const cardBadgeImageUrl = (formData.get('card_badge_image_url') as string)?.trim();
+  const eyebrow = optionalText(formData.get('eyebrow'), '眉標', 100);
+  const tagline = optionalText(formData.get('tagline'), '標語', 1000);
+  const bgImageUrl = optionalSiteImageUrl(formData.get('bg_image_url'), '首頁背景圖片');
+  const cardBadgeImageUrl = optionalSiteImageUrl(formData.get('card_badge_image_url'), '卡片徽章圖片');
 
   const { error } = await supabase.from('site_settings').upsert(
     [

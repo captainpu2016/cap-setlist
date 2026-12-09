@@ -1,4 +1,5 @@
 import { createSign } from 'crypto';
+import { fetchWithTimeout } from '@/lib/fetch-timeout';
 
 /**
  * Google service account 授權（只在伺服器端使用）。GA4 與 Search Console 共用同一個 service account，
@@ -45,7 +46,7 @@ export async function getAccessToken(sa: ServiceAccount, scope: string): Promise
   const claim = b64url(JSON.stringify({ iss: sa.client_email, scope, aud: TOKEN_URL, iat: now, exp: now + 3600 }));
   const signature = createSign('RSA-SHA256').update(`${header}.${claim}`).sign(sa.private_key, 'base64url');
 
-  const res = await fetch(TOKEN_URL, {
+  const res = await fetchWithTimeout(TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
