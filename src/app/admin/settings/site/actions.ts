@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { optionalSiteImageUrl, optionalText } from '@/lib/validate';
+import { revalidatePublicData } from '@/lib/revalidate';
 
 async function requireSession() {
   const supabase = createClient();
@@ -33,7 +34,10 @@ export async function updateSiteContent(formData: FormData) {
 
   if (error) throw new Error(error.message);
 
+  revalidatePublicData();
   revalidatePath('/');
+  revalidatePublicData();
   revalidatePath('/admin/settings/site');
+  revalidatePublicData();
   revalidatePath('/show', 'layout');
 }

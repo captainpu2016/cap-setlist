@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { optionalIsoDate, requireUuid, requiredText } from '@/lib/validate';
+import { revalidatePublicData } from '@/lib/revalidate';
 
 async function requireSession() {
   const supabase = createClient();
@@ -33,7 +34,9 @@ export async function upsertAlbum(formData: FormData) {
     if (error) throw new Error(error.message);
   }
 
+  revalidatePublicData();
   revalidatePath('/admin/albums');
+  revalidatePublicData();
   revalidatePath('/admin/songs');
   redirect('/admin/albums');
 }
@@ -44,7 +47,9 @@ export async function deleteAlbum(formData: FormData) {
   // 刪除專輯不會刪歌曲，songs.album_id 會因為 FK 設定 on delete set null 自動變回「未分類」
   const { error } = await supabase.from('albums').delete().eq('id', id);
   if (error) throw new Error(error.message);
+  revalidatePublicData();
   revalidatePath('/admin/albums');
+  revalidatePublicData();
   revalidatePath('/admin/songs');
   redirect('/admin/albums');
 }

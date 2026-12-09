@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
+import { revalidatePublicData } from '@/lib/revalidate';
 
 async function requireSession() {
   const supabase = createClient();
@@ -15,6 +16,7 @@ async function requireSession() {
 async function refreshShowPage(supabase: Awaited<ReturnType<typeof requireSession>>, showId: string) {
   const { data } = await supabase.from('shows').select('slug').eq('id', showId).maybeSingle<{ slug: string }>();
   if (data) revalidatePath(`/show/${data.slug}`);
+  revalidatePublicData();
   revalidatePath('/admin/comments');
 }
 

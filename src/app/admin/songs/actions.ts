@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { parseSpotifyTrackId } from '@/lib/format';
 import { optionalHttpUrl, optionalInt, optionalText, requireUuid, requiredText } from '@/lib/validate';
+import { revalidatePublicData } from '@/lib/revalidate';
 
 async function requireSession() {
   const supabase = createClient();
@@ -61,6 +62,7 @@ export async function upsertSong(formData: FormData) {
     if (error) throw new Error(error.message);
   }
 
+  revalidatePublicData();
   revalidatePath('/admin/songs');
   redirect('/admin/songs');
 }
@@ -70,6 +72,7 @@ export async function deleteSong(formData: FormData) {
   const id = requireUuid(formData.get('id'), '歌曲 ID');
   const { error } = await supabase.from('songs').delete().eq('id', id);
   if (error) throw new Error(error.message);
+  revalidatePublicData();
   revalidatePath('/admin/songs');
   redirect('/admin/songs');
 }

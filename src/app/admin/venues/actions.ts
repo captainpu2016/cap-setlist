@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { isVenueType, type VenueType } from '@/lib/venue-type';
 import { optionalNumber, optionalText, requireUuid, requiredText } from '@/lib/validate';
+import { revalidatePublicData } from '@/lib/revalidate';
 
 async function requireSession() {
   const supabase = createClient();
@@ -50,7 +51,9 @@ export async function upsertVenue(formData: FormData) {
     if (error) throw new Error(error.message);
   }
 
+  revalidatePublicData();
   revalidatePath('/admin/venues');
+  revalidatePublicData();
   revalidatePath('/admin/shows');
   redirect('/admin/venues');
 }
@@ -61,7 +64,9 @@ export async function updateVenueType(id: string, venueType: string) {
   if (venueType && !isVenueType(venueType)) throw new Error('場地類型不正確');
   const { error } = await supabase.from('venues').update({ venue_type: isVenueType(venueType) ? venueType : null }).eq('id', id);
   if (error) throw new Error(error.message);
+  revalidatePublicData();
   revalidatePath('/admin/venues');
+  revalidatePublicData();
   revalidatePath('/tour');
 }
 
@@ -71,7 +76,9 @@ export async function deleteVenue(formData: FormData) {
   // 刪除場地不會刪場次，shows.venue_id 會因為 FK 設定 on delete set null 自動變回「未指定」
   const { error } = await supabase.from('venues').delete().eq('id', id);
   if (error) throw new Error(error.message);
+  revalidatePublicData();
   revalidatePath('/admin/venues');
+  revalidatePublicData();
   revalidatePath('/admin/shows');
   redirect('/admin/venues');
 }

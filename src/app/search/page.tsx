@@ -14,47 +14,29 @@ export const metadata = {
   description: '搜尋普通隊長的歌名、場地、城市、年份，找出唱過哪些歌、去過哪些地方。'
 };
 
-interface SongRow {
+interface AlbumRow {
   id: string;
-  title: string;
   album: { title: string } | null;
-  setlist_items: {
-    is_placeholder: boolean;
-    show: {
-      id: string;
-      slug: string;
-      title: string;
-      show_date: string;
-      venue: string | null;
-      status: string;
-      setlist_reveal_at: string | null;
-    } | null;
-  }[];
 }
 
 export default async function SearchPage({ searchParams }: { searchParams: { q?: string } }) {
   const supabase = createPublicClient();
-  const [archive, { data }] = await Promise.all([getArchive(), supabase
-    .from('songs')
-    .select(
-      'id, title, album:albums(title), setlist_items(is_placeholder, show:shows(id, slug, title, show_date, venue, status, setlist_reveal_at))'
-    )
-    .returns<SongRow[]>()]);
+  // 歌曲與「唱過哪些場次」直接用 getArchive 的整份公開資料算（已經只含已上架、歌單已公開的場次，不會提前洩漏），
+  // 不另外查一次「歌曲＋全部歌單項目＋場次」（那個查詢約 350 KB，是 Supabase 流量的大宗）；只多查每首歌的專輯名稱（很小）
+  const [archive, { data: albumRows }] = await Promise.all([
+    getArchive(),
+    supabase.from('songs').select('id, album:albums(title)').returns<AlbumRow[]>()
+  ]);
+  const albumBySong = new Map((albumRows ?? []).map((r) => [r.id, r.album?.title ?? null]));
 
-  const now = new Date();
-
-  // 在伺服器端整理好，只把公開、已揭曉歌單的場次交給前端，避免提早洩漏尚未公開的歌單
-  const songs: SearchSong[] = (data ?? [])
-    .map((song) => {
-      const shows = song.setlist_items
-        .filter((i) => !i.is_placeholder && i.show)
-        .map((i) => i.show!)
-        .filter((s) => s.status === 'published' && (!s.setlist_reveal_at || new Date(s.setlist_reveal_at) <= now))
-        .sort((a, b) => b.show_date.localeCompare(a.show_date))
-        .map((s) => ({ id: s.id, slug: s.slug, title: s.title, date: s.show_date, venue: s.venue }));
-      return { id: song.id, title: song.title, album: song.album?.title ?? null, shows };
-    })
-    .filter((song) => song.shows.length > 0);
+  const songs: SearchSong[] = archive.songs
+    .filter((song) => song.shows.length > 0)
+    .map((song) => ({
+      id: song.id,
+      title: song.title,
+      album: albumBySong.get(song.id) ?? null,
+      shows: song.shows.map((s) => ({ id: s.slug, slug: s.slug, title: s.title, date: s.date, venue: s.venue }))
+    }));
 
   // 場次一律只給公開資訊（標題、日期、場地、分類）；關鍵字比對用的字串在這裡先組好
   const shows: SearchShow[] = archive.shows.map((sh) => {

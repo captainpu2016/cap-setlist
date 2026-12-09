@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { isAdmission, isShowCategory, type ShowCategory } from '@/lib/show-category';
 import { slugify, taipeiInputToIso } from '@/lib/format';
 import { optionalSiteImageUrl, optionalText, requireIsoDate, requireSlug, requireUuid, requiredText } from '@/lib/validate';
+import { revalidatePublicData } from '@/lib/revalidate';
 
 async function requireSession() {
   const supabase = createClient();
@@ -40,6 +41,7 @@ export async function createShow(formData: FormData) {
 
   if (error) throw new Error(error.message);
 
+  revalidatePublicData();
   revalidatePath('/admin/shows');
   redirect(`/admin/shows/${data.id}/setlist`);
 }
@@ -113,12 +115,19 @@ export async function updateShowInfo(formData: FormData) {
 
   if (error) throw new Error(error.message);
 
+  revalidatePublicData();
   revalidatePath('/admin/shows');
+  revalidatePublicData();
   revalidatePath(`/admin/shows/${id}/setlist`);
+  revalidatePublicData();
   revalidatePath(`/show/${slug}`);
+  revalidatePublicData();
   revalidatePath(`/show/${slug}/card`);
+  revalidatePublicData();
   revalidatePath('/tour');
+  revalidatePublicData();
   revalidatePath('/');
+  revalidatePublicData();
   revalidatePath('/calendar.ics');
 }
 
@@ -139,9 +148,13 @@ export async function updateShowClassification(id: string, category: string, ser
     .single<{ slug: string }>();
   if (error) throw new Error(error.message);
 
+  revalidatePublicData();
   revalidatePath('/admin/shows');
+  revalidatePublicData();
   revalidatePath('/shows');
+  revalidatePublicData();
   revalidatePath('/stats');
+  revalidatePublicData();
   revalidatePath(`/show/${data.slug}`);
 }
 
@@ -150,6 +163,7 @@ export async function deleteShow(formData: FormData) {
   const id = requireUuid(formData.get('id'), '場次 ID');
   const { error } = await supabase.from('shows').delete().eq('id', id);
   if (error) throw new Error(error.message);
+  revalidatePublicData();
   revalidatePath('/admin/shows');
   redirect('/admin/shows');
 }
@@ -183,6 +197,7 @@ export async function addSetlistItem(formData: FormData) {
   });
 
   if (error) throw new Error(error.message);
+  revalidatePublicData();
   revalidatePath(`/admin/shows/${showId}/setlist`);
 }
 
@@ -193,6 +208,7 @@ export async function removeSetlistItem(formData: FormData) {
 
   const { error } = await supabase.from('setlist_items').delete().eq('id', id);
   if (error) throw new Error(error.message);
+  revalidatePublicData();
   revalidatePath(`/admin/shows/${showId}/setlist`);
 }
 
@@ -204,6 +220,7 @@ export async function updateSetlistItemNotes(formData: FormData) {
 
   const { error } = await supabase.from('setlist_items').update({ notes }).eq('id', id);
   if (error) throw new Error(error.message);
+  revalidatePublicData();
   revalidatePath(`/admin/shows/${showId}/setlist`);
 }
 
@@ -222,6 +239,7 @@ export async function reorderSetlistItems(showId: string, orderedIds: string[]) 
   const failed = results.find((r) => r.error);
   if (failed?.error) throw new Error(`儲存排序失敗：${failed.error.message}（請重新整理後再試一次）`);
 
+  revalidatePublicData();
   revalidatePath(`/admin/shows/${showId}/setlist`);
 }
 
@@ -285,13 +303,20 @@ async function showSlug(supabase: Awaited<ReturnType<typeof requireSession>>, sh
 }
 
 function refreshPublicPages(showId: string, slug: string | null) {
+  revalidatePublicData();
   revalidatePath(`/admin/shows/${showId}/setlist`);
+  revalidatePublicData();
   revalidatePath('/');
+  revalidatePublicData();
   revalidatePath('/shows');
+  revalidatePublicData();
   revalidatePath('/search');
+  revalidatePublicData();
   revalidatePath('/stats');
   if (slug) {
+    revalidatePublicData();
     revalidatePath(`/show/${slug}`);
+    revalidatePublicData();
     revalidatePath(`/show/${slug}/card`);
   }
 }
